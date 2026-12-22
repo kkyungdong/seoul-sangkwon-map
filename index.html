@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서울 상권 변화 지도 · 나란히 보기</title>
+<meta name="description" content="서울시 상권분석서비스 자료로 2021~2025년 상권별 매출·점포·유동인구 변화를 두 지도로 나란히 비교합니다.">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<style>
+  :root{
+    --surface:#fcfcfb; --plane:#f9f9f7; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --axis:#c3c2b7; --ring:rgba(11,11,11,.10); --accent:#2a78d6;
+    --up:#b52b2b; --down:#184f95;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--plane);color:var(--ink);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif}
+  body{display:flex;flex-direction:column}
+  header{padding:12px 16px 10px;border-bottom:1px solid var(--ring);background:var(--surface)}
+  .title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  h1{font-size:18px;margin:0;letter-spacing:-.02em}
+  .sub{color:var(--ink2);font-size:13px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+  .ctl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
+  select,input[type=search]{font:inherit;font-size:13px;color:var(--ink);background:#fff;border:1px solid var(--ring);
+    border-radius:6px;padding:5px 8px;height:32px}
+  input[type=search]{width:180px}
+  .typebar{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+  .types{display:inline-flex;border:1px solid var(--ring);border-radius:8px;overflow:hidden;background:#fff}
+  .seg{font:inherit;font-size:14px;font-weight:600;border:0;border-right:1px solid var(--ring);background:#fff;color:var(--ink2);padding:7px 14px;cursor:pointer}
+  .seg:last-child{border-right:0}
+  .seg small{font-weight:400;font-size:11px;margin-left:5px;color:var(--muted)}
+  .seg[aria-pressed=true]{background:var(--ink);color:#fff}
+  .seg[aria-pressed=true] small{color:#c3c2b7}
+  .alabel{pointer-events:none;font-size:12px;font-weight:700;color:#0b0b0b;white-space:nowrap;
+    text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+  .alabel.dong{font-size:11px;font-weight:500;color:#3a3936}
+  button.link{font:inherit;font-size:13px;background:none;border:0;color:var(--accent);cursor:pointer;padding:4px}
+  main{flex:1;display:flex;min-height:0}
+  .maps{position:relative;flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--grid);min-width:0}
+  .pane{position:relative;min-height:0;background:var(--surface)}
+  .map{position:absolute;inset:0}
+  .pane-head{position:absolute;top:10px;left:10px;z-index:2;background:rgba(252,252,251,.95);border:1px solid var(--ring);
+    border-radius:8px;padding:6px 8px;display:flex;align-items:center;gap:6px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .pane-head b{font-size:13px}
+  body:not(.two) .maps{grid-template-columns:1fr}
+  body:not(.two) #paneR{display:none}
+  body:not(.two) .pane-head .side{display:none}
+  body.two #paneL .maplibregl-ctrl-top-right{display:none}
+  .timeline{position:absolute;z-index:3;right:60px;bottom:28px;width:min(480px,calc(100% - 400px));
+    background:rgba(252,252,251,.96);border:1px solid var(--ring);border-radius:10px;padding:8px 12px;display:flex;gap:10px;align-items:center;
+    box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  body.two .timeline{left:auto;right:12px;transform:none;width:min(420px,calc(50% - 40px))}
+  #tlplay{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:13px;cursor:pointer}
+  .tlbody{flex:1;min-width:0}
+  .tlhead{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
+  .tlhead small{color:var(--muted)} .tlhead b{margin-left:auto;color:var(--ink);font-size:13px}
+  .tlhead select{height:24px;padding:0 4px;font-size:11px}
+  #tl{width:100%;margin:4px 0 0;accent-color:var(--ink)}
+  .tlticks{position:relative;height:12px;font-size:10px;color:var(--muted)}
+  .tlticks span{position:absolute;transform:translateX(-50%)}
+  .legend{position:absolute;left:10px;bottom:28px;z-index:2;background:rgba(252,252,251,.95);border:1px solid var(--ring);
+    border-radius:8px;padding:8px 10px;font-size:11px;color:var(--ink2);max-width:calc(100% - 20px)}
+  .lgrow,.lgcol{display:grid;grid-template-columns:repeat(2,auto);gap:1px 10px;justify-content:start}
+  .lgi{font:inherit;font-size:11px;border:0;background:none;padding:2px 3px;border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:4px;color:var(--ink2);text-align:left}
+  .lgi .sw{width:16px;height:12px;flex:none}
+  .lgi .tx{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .lgi:hover{background:var(--plane)}
+  .lgi.off{opacity:.3} .lgi.off .tx{text-decoration:line-through}
+  .lgfoot{margin-top:4px;font-size:10px;color:var(--muted)}
+  .lgfoot .link{font-size:10px;padding:0}
+  .fxbox{margin-top:10px;border:1px solid var(--ring);border-radius:8px;padding:8px 10px;background:#fff}
+  .fxbox[hidden]{display:none}
+  .fxrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .fxbox input[type=text]{font:inherit;font-size:13px;border:1px solid var(--ring);border-radius:6px;padding:5px 8px;height:32px}
+  #fx{width:260px;font-family:ui-monospace,Menlo,Consolas,monospace} #fxl{width:180px}
+  .fxgo{font:inherit;font-size:13px;border:0;border-radius:6px;padding:6px 12px;background:var(--ink);color:#fff;cursor:pointer}
+  .fxhelp{font-size:11px;color:var(--ink2);margin-top:6px;line-height:1.6}
+  .fxhelp code{background:var(--plane);padding:0 3px;border-radius:3px}
+  .fxerr{color:#b52b2b;font-weight:600;margin-left:6px}
+  .legend .lt{font-weight:600;color:var(--ink);margin-bottom:4px;font-size:12px}
+  .legend .sw{border-radius:2px;display:inline-block}
+  .legend .nd{display:flex;align-items:center;gap:4px;margin-top:4px}
+  .tip{position:absolute;z-index:5;pointer-events:none;background:#fff;border:1px solid var(--ring);border-radius:6px;
+    padding:6px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);white-space:nowrap;display:none}
+  .tip b{display:block;font-size:13px}
+  .tip .m{color:var(--ink2)}
+  aside{width:400px;flex:none;background:var(--surface);border-left:1px solid var(--ring);display:flex;flex-direction:column;min-height:0}
+  .ptabs{display:flex;border-bottom:1px solid var(--ring);flex:none}
+  .ptab{flex:1;font:inherit;font-size:13px;font-weight:600;padding:10px;border:0;background:none;color:var(--ink2);cursor:pointer;border-bottom:2px solid transparent}
+  .ptab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+  .pbody{flex:1;overflow:auto;padding:14px 16px 30px;min-height:0}
+  #chat{display:flex;flex-direction:column;padding-bottom:12px}
+  #chat[hidden]{display:none}
+  .chat-status{font-size:12px;color:var(--ink2);margin-bottom:8px}
+  .chat-key{border:1px solid var(--ring);border-radius:8px;padding:8px 10px;margin-bottom:10px;display:grid;gap:6px;font-size:12px}
+  .chat-key summary{cursor:pointer;font-weight:600;color:var(--ink2)} .chat-key[open] summary{margin-bottom:4px} .chat-key label{display:grid;gap:3px} .chat-key label.row{display:flex;align-items:center;gap:6px}
+  .chat-key input[type=password]{font:inherit;font-size:12px;padding:5px 8px;border:1px solid var(--ring);border-radius:6px}
+  .chat-log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:120px}
+  .msg{font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:keep-all}
+  .msg.user{align-self:flex-end;background:var(--ink);color:#fff;border-radius:12px 12px 2px 12px;padding:7px 11px;max-width:88%}
+  .msg.bot{align-self:stretch}
+  .msg.tool{font-size:11px;color:var(--muted)}
+  .msg.err{color:#b52b2b;font-size:12px}
+  .rcard{border:1px solid var(--ring);border-radius:8px;padding:8px;font-size:12px;white-space:normal}
+  .rcard .rt{font-weight:600;margin-bottom:2px} .rcard .rb{color:var(--ink2);font-size:11px;margin-bottom:6px}
+  .rcard table{width:100%;border-collapse:collapse}
+  .rcard td,.rcard th{padding:4px 4px;border-bottom:1px solid var(--grid);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .rcard td:nth-child(2),.rcard th:nth-child(2){text-align:left;white-space:normal}
+  .rcard th{font-weight:600;color:var(--ink2);font-size:11px}
+  .rcard tr.click{cursor:pointer} .rcard tr.click:hover{background:var(--plane)}
+  .rcard .no{display:inline-flex;width:18px;height:18px;border-radius:50%;background:#e34948;color:#fff;font-size:10px;align-items:center;justify-content:center}
+  .chat-examples{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chat-examples button{font:inherit;font-size:11px;border:1px solid var(--ring);background:#fff;border-radius:999px;padding:4px 9px;cursor:pointer;color:var(--ink2);text-align:left}
+  .chat-form{display:flex;flex-direction:column;gap:6px;flex:none}
+  .chat-form textarea{font:inherit;font-size:13px;border:1px solid var(--ring);border-radius:8px;padding:8px;resize:vertical}
+  .chat-btns{display:flex;justify-content:flex-end;gap:6px}
+  .chat-btns button{font:inherit;font-size:13px;border:0;border-radius:6px;padding:6px 14px;cursor:pointer;background:var(--ink);color:#fff}
+  #chatStop{background:#fff;color:var(--ink);border:1px solid var(--ring)}
+  .resmk{width:22px;height:22px;border-radius:50%;background:#e34948;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;
+    border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35);cursor:pointer}
+  .resbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:4;background:#fff;border:1px solid var(--ring);border-radius:999px;
+    padding:5px 6px 5px 14px;font-size:12px;display:flex;align-items:center;gap:10px;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+  .resbar[hidden]{display:none}
+  .resbar button{font:inherit;font-size:11px;border:0;background:var(--plane);border-radius:999px;padding:4px 10px;cursor:pointer}
+  aside.hidden{display:none}
+  aside h2{font-size:16px;margin:0 0 2px}
+  aside h3{font-size:13px;margin:18px 0 6px;color:var(--ink)}
+  .meta{color:var(--ink2);font-size:12px}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .kpi{border:1px solid var(--ring);border-radius:8px;padding:8px 10px}
+  .kpi .k{font-size:11px;color:var(--ink2)}
+  .kpi .v{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .kpi .d{font-size:12px;font-variant-numeric:tabular-nums}
+  .up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--ink2)}
+  .chart{position:relative;margin-top:4px}
+  .chart svg{display:block;width:100%;height:auto;overflow:visible}
+  .chart .ct{font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .chart .ct .lg{font-weight:400;color:var(--ink2);display:flex;gap:10px}
+  .chart .ct .lg i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:4px;border-radius:1px}
+  .ctip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--ring);border-radius:6px;padding:4px 7px;
+    font-size:11px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.12);display:none;z-index:3;font-variant-numeric:tabular-nums}
+  .rank{list-style:none;margin:0;padding:0}
+  .rank li{display:grid;grid-template-columns:20px 1fr auto;gap:6px;align-items:baseline;padding:6px 4px;border-bottom:1px solid var(--grid);cursor:pointer}
+  .rank li:hover{background:var(--plane)}
+  .rank .no{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+  .rank .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rank .nm small{color:var(--muted);margin-left:4px}
+  .rank .pc{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px}
+  .strip{display:grid;grid-template-columns:repeat(20,1fr);gap:2px;margin-top:4px}
+  .strip span{height:16px;border-radius:2px;font-size:9px;color:#fff;display:flex;align-items:center;justify-content:center}
+  .strip-lg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:var(--ink2);margin-top:6px}
+  .strip-lg i{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:4px}
+  .xyctl{display:flex;flex-wrap:wrap;gap:6px 10px;margin:10px 0 4px;font-size:12px;color:var(--ink2)}
+  .xyctl select{height:28px;font-size:12px;padding:0 4px}
+  .xywrap{position:relative} .xywrap svg{width:100%;height:auto;display:block}
+  .xywrap circle[data-id]{cursor:pointer}
+  #xytip{position:absolute}
+  .xyrow{cursor:pointer} .xyrow:hover{background:var(--plane)} .xyrow.off{opacity:.35}
+  body.xymode .timeline, body.xymode .pane-head select, body.xymode #qa, body.xymode #qb{display:none}
+  body.xymode .pane-head{display:none}
+  body.xymode .ctl:has(#qa){display:none}
+  #panelBody{position:relative}
+  .tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
+  .tbl td,.tbl th{padding:5px 6px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:top}
+  .tbl th{font-weight:600;color:var(--ink2);font-size:11px}
+  .tbl.num td:not(:first-child),.tbl.num th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+  .tbl.mat td.same{background:#f0efec;color:var(--ink2)}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .note{font-size:11px;color:var(--muted);margin-top:16px;line-height:1.5}
+  .note a{color:var(--ink2)}
+  .back{margin:-4px 0 6px -4px}
+  .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink2);z-index:10;background:var(--surface)}
+  .maplibregl-ctrl-attrib{font-size:10px}
+  @media (max-width:900px){
+    main{flex-direction:column}
+    .maps{grid-template-columns:1fr;grid-template-rows:1fr 1fr;min-height:70vh}
+    body:not(.two) .maps{grid-template-rows:1fr}
+    aside{width:auto;border-left:0;border-top:1px solid var(--ring)}
+    .sub{display:none}
+    body.two .maps{min-height:150vh}
+    .legend{font-size:10px;padding:6px 8px;bottom:24px}
+    .timeline{top:auto;bottom:auto;position:relative;left:0;transform:none;width:auto;margin:6px;grid-column:1/-1}
+    .legend .sw,.legend .lb span{width:26px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>서울 상권 변화 지도</h1>
+    <span class="sub">2021~2025년 서울 상권별 매출·점포·유동인구 변화. 지도의 상권을 누르면 분기별 추이가 나옵니다.</span>
+  </div>
+  <div class="typebar"><span class="ctl">상권 유형</span><div class="types" id="types" role="group" aria-label="상권 유형"></div>
+    <span class="ctl" style="margin-left:8px">보기</span><div class="types" id="view" role="group" aria-label="보기 방식">
+      <button class="seg" data-v="one">지도 하나</button><button class="seg" data-v="two">나란히 비교</button></div></div>
+  <div class="controls">
+    <label class="ctl">지표 <select id="metric"></select></label><button type="button" class="link" id="fxopen" title="자료 항목을 조합한 새 지표를 지도에 표시">＋ 새 지표</button><button type="button" class="link" id="xyopen" title="두 지표의 2021→2025 증감률로 상권 유형을 나눔">◆ XY 유형 분류</button>
+    <label class="ctl">업종 <select id="biz"><option value="">전체 업종</option></select></label>
+    <label class="ctl">비교 <select id="qa"></select> → <select id="qb"></select></label>
+    <label class="ctl"><input type="search" id="search" list="names" placeholder="상권 이름 검색"><datalist id="names"></datalist></label>
+    <label class="ctl"><input type="checkbox" id="bounds"> 자치구·행정동 경계</label>
+    <button class="link" id="togglePanel">패널 숨기기</button>
+  </div>
+  <div class="fxbox" id="fxbox" hidden><form id="fxform">
+    <div class="fxrow" id="fxform_wrap">
+      <label class="ctl">식 <input id="fx" type="text" placeholder="예: sales / D(stores)" spellcheck="false" autocomplete="off"></label>
+      <label class="ctl">이름 <input id="fxl" type="text" placeholder="예: 매출 ÷ 점포 증감" autocomplete="off"></label>
+      <select id="fxpre" title="예시 식"><option value="">예시 식…</option>
+        <option value="sales / D(stores)" data-l="매출 ÷ 점포 증감 수">매출 ÷ 점포 증감 수</option>
+        <option value="D(sales) / D(stores)" data-l="매출 증감 ÷ 점포 증감">매출 증감 ÷ 점포 증감</option>
+        <option value="sales / stores" data-l="점포당 매출">점포당 매출</option>
+        <option value="close / stores" data-l="폐업률">폐업률 (폐업 ÷ 점포)</option>
+        <option value="(open - close) / stores" data-l="순개업률">순개업률</option>
+        <option value="R(sales) - R(stores)" data-l="매출 증감률 − 점포 증감률">매출 증감률 − 점포 증감률</option>
+        <option value="sales / flow" data-l="유동인구 1인당 매출">유동인구 1인당 매출</option>
+        <option value="franchise / stores" data-l="프랜차이즈 비중">프랜차이즈 비중</option></select>
+      <button type="submit" class="fxgo">지도에 표시</button><button type="button" class="link" id="fxclose">닫기</button>
+    </div>
+    <div class="fxhelp">이름: <code>sales</code> 매출 · <code>txn</code> 매출건수 · <code>stores</code> 점포수 · <code>open</code> 개업 · <code>close</code> 폐업 · <code>franchise</code> 프랜차이즈 · <code>flow</code> 유동인구 · <code>work</code> 직장인구 · <code>opmon</code>/<code>clmon</code> 평균 영업개월 ·
+      <code>A(x)</code> 비교 시작(A) 분기 값 · <code>D(x)</code> 지금 분기 − A 분기 · <code>R(x)</code> 증감률 · 사칙연산과 괄호. 값은 분기 단위이고, 시간 흐름 슬라이더로 넘기면 분기마다 다시 계산돼요.
+      <span id="fxerr" class="fxerr"></span></div>
+  </form></div>
+</header>
+<main>
+  <div class="maps">
+    <div class="pane" id="paneL">
+      <div class="map" id="mapL"></div>
+      <div class="pane-head"><b class="side">왼쪽</b><select id="modeL"></select></div>
+      <div class="legend" id="legL"></div>
+      <div class="tip" id="tipL"></div>
+    </div>
+    <div class="pane" id="paneR">
+      <div class="map" id="mapR"></div>
+      <div class="pane-head"><b class="side">오른쪽</b><select id="modeR"></select></div>
+      <div class="legend" id="legR"></div>
+      <div class="tip" id="tipR"></div>
+    </div>
+    <div class="timeline" id="timeline">
+      <button id="tlplay" aria-label="재생" title="A 분기부터 한 분기씩 넘기며 지도 변화를 봅니다">▶</button>
+      <div class="tlbody">
+        <div class="tlhead"><span>시간 흐름 <small>(비교 B 분기를 한 분기씩 넘김)</small></span><b id="tlq"></b>
+          <select id="tlspeed" title="재생 속도"><option value="1400">느리게</option><option value="800" selected>보통</option><option value="400">빠르게</option></select></div>
+        <input type="range" id="tl" step="1" aria-label="B 분기">
+        <div class="tlticks" id="tlticks"></div>
+      </div>
+    </div>
+    <div class="resbar" id="resbar" hidden><b id="resbarT"></b><button id="resbarX" title="표시 지우기">✕ 표시 지우기</button></div>
+    <div class="loading" id="loading" style="grid-column:1/-1">자료를 불러오는 중…</div>
+  </div>
+  <aside id="panel">
+    <div class="ptabs" role="tablist">
+      <button class="ptab" data-tab="analysis" role="tab" aria-selected="true">분석</button>
+      <button class="ptab" data-tab="chat" role="tab" aria-selected="false">Claude에게 묻기</button>
+    </div>
+    <div id="panelBody" class="pbody"></div>
+    <div id="chat" class="pbody" hidden>
+      <div id="chatStatus" class="chat-status">대화 기능을 준비하는 중…</div>
+      <details id="chatKey" class="chat-key" hidden open><summary>API 설정</summary>
+        <label>Claude API 키 <input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-..."></label>
+        <label class="row"><input type="checkbox" id="apiRemember"> 이 브라우저에 기억</label>
+        <label>모델 <select id="apiModel">
+          <option value="claude-sonnet-5-5" selected>Sonnet 5.5 (기본)</option>
+          <option value="claude-haiku-5-5">Haiku 5.5 (빠르고 저렴)</option>
+          <option value="claude-opus-5-5">Opus 5.5 (어려운 질문)</option></select></label>
+        <p class="meta">키는 이 컴퓨터의 브라우저에만 저장되고, 질문할 때 Anthropic API로만 보내집니다. 사용한 만큼 API 요금이 나갑니다.</p>
+      </details>
+      <div id="chatLog" class="chat-log"></div>
+      <div class="chat-examples" id="chatEx"></div>
+      <form id="chatForm" class="chat-form">
+        <textarea id="chatInput" rows="2" placeholder="예: 전체 상권 중 2021년 대비 2023년 점포수가 가장 많이 늘어난 상위 5곳은?"></textarea>
+        <div class="chat-btns"><button type="button" id="chatStop" hidden>멈춤</button><button type="submit" id="chatSend">보내기</button></div>
+      </form>
+    </div>
+  </aside>
+</main>
+<script src="lib/maplibre-gl.js"></script>
+<script src="app.js"></script>
+<script src="chat.js"></script>
+</body>
+</html>
